@@ -96,18 +96,18 @@ enum ClearSign {
     Invalid,
 }
 
-pub fn show_tx(ctx: &mut Ctx) -> Result<Option<bool>, TxError> {
+pub fn show_tx(comm: &mut Comm, ctx: &mut Ctx) -> Result<Option<bool>, TxError> {
     let tx = &mut ctx.tx;
     match tx {
         Transaction::None => Ok(None),
-        Transaction::DeployAccountV3(tx) => show_tx_deploy_account_v3(tx),
-        Transaction::DeployAccountV1(tx) => show_tx_deploy_account_v1(tx),
-        Transaction::InvokeV3(tx) => show_tx_invoke_v3(tx),
-        Transaction::InvokeV1(tx) => show_tx_invoke_v1(tx),
+        Transaction::DeployAccountV3(tx) => show_tx_deploy_account_v3(comm, tx),
+        Transaction::DeployAccountV1(tx) => show_tx_deploy_account_v1(comm, tx),
+        Transaction::InvokeV3(tx) => show_tx_invoke_v3(comm, tx),
+        Transaction::InvokeV1(tx) => show_tx_invoke_v1(comm, tx),
     }
 }
 
-fn show_tx_invoke_v3(tx: &InvokeTransactionV3) -> Result<Option<bool>, TxError> {
+fn show_tx_invoke_v3(comm: &mut Comm, tx: &InvokeTransactionV3) -> Result<Option<bool>, TxError> {
     if tx.nb_calls > 1 {
         return Ok(None);
     }
@@ -173,14 +173,14 @@ fn show_tx_invoke_v3(tx: &InvokeTransactionV3) -> Result<Option<bool>, TxError> 
                 .titles("Review transaction", "", "Sign Transaction ?")
                 .glyph(&APP_ICON);
 
-            Ok(Some(review.show(&my_fields)))
+            Ok(Some(review.show(comm, &my_fields)))
         }
         ClearSign::Unsupported => Ok(None),
         ClearSign::Invalid => Err(TxError::MalformedTransferCalldata),
     }
 }
 
-fn show_tx_invoke_v1(tx: &InvokeTransactionV1) -> Result<Option<bool>, TxError> {
+fn show_tx_invoke_v1(comm: &mut Comm, tx: &InvokeTransactionV1) -> Result<Option<bool>, TxError> {
     if tx.nb_calls > 1 {
         return Ok(None);
     }
@@ -237,19 +237,23 @@ fn show_tx_invoke_v1(tx: &InvokeTransactionV1) -> Result<Option<bool>, TxError> 
                 .titles("Review transaction", "", "Sign Transaction ?")
                 .glyph(&APP_ICON);
 
-            Ok(Some(review.show(&my_fields)))
+            Ok(Some(review.show(comm, &my_fields)))
         }
         ClearSign::Unsupported => Ok(None),
         ClearSign::Invalid => Err(TxError::MalformedTransferCalldata),
     }
 }
 
-fn show_tx_deploy_account_v3(tx: &DeployAccountTransactionV3) -> Result<Option<bool>, TxError> {
+fn show_tx_deploy_account_v3(
+    comm: &mut Comm,
+    tx: &DeployAccountTransactionV3,
+) -> Result<Option<bool>, TxError> {
     let fees = max_fees_v3(
         &tx.tip,
         [&tx.l1_gas_bounds, &tx.l2_gas_bounds, &tx.l1_data_gas_bounds],
     );
     show_deploy_account(
+        comm,
         &tx.contract_address,
         &tx.class_hash,
         &tx.contract_address_salt,
@@ -259,10 +263,14 @@ fn show_tx_deploy_account_v3(tx: &DeployAccountTransactionV3) -> Result<Option<b
     )
 }
 
-fn show_tx_deploy_account_v1(tx: &DeployAccountTransactionV1) -> Result<Option<bool>, TxError> {
+fn show_tx_deploy_account_v1(
+    comm: &mut Comm,
+    tx: &DeployAccountTransactionV1,
+) -> Result<Option<bool>, TxError> {
     let mut fees = tx.max_fee.to_dec_string(Some(18));
     fees.push_str(" ETH");
     show_deploy_account(
+        comm,
         &tx.contract_address,
         &tx.class_hash,
         &tx.contract_address_salt,
@@ -277,6 +285,7 @@ fn show_tx_deploy_account_v1(tx: &DeployAccountTransactionV1) -> Result<Option<b
 /// signed and both are shown. The address itself comes from the host: it is
 /// only displayed once it matches the one those values actually deploy to.
 fn show_deploy_account(
+    comm: &mut Comm,
     contract_address: &FieldElement,
     class_hash: &FieldElement,
     salt: &FieldElement,
@@ -342,10 +351,10 @@ fn show_deploy_account(
         .titles("Review transaction", "", "Sign Transaction ?")
         .glyph(&APP_ICON);
 
-    Ok(Some(review.show(&my_fields)))
+    Ok(Some(review.show(comm, &my_fields)))
 }
 
-pub fn show_hash(ctx: &mut Ctx, is_tx_hash: bool) -> bool {
+pub fn show_hash(comm: &mut Comm, ctx: &mut Ctx, is_tx_hash: bool) -> bool {
     let mut hash = ctx.hash.to_hex_string();
     hash.make_ascii_uppercase();
 
@@ -382,7 +391,7 @@ pub fn show_hash(ctx: &mut Ctx, is_tx_hash: bool) -> bool {
             .blind();
     }
 
-    review.show(&my_field)
+    review.show(comm, &my_field)
 }
 
 pub fn show_step(text: &str, ctx: &mut Ctx) {
@@ -390,17 +399,17 @@ pub fn show_step(text: &str, ctx: &mut Ctx) {
 }
 
 #[allow(unused_variables)]
-pub fn show_status(flag: bool, is_tx: bool, ctx: &mut Ctx) {
+pub fn show_status(comm: &mut Comm, flag: bool, is_tx: bool, ctx: &mut Ctx) {
     let status = match is_tx {
         true => NbglReviewStatus::new().status_type(StatusType::Transaction),
         false => NbglReviewStatus::new().status_type(StatusType::Message),
     };
-    status.show(flag);
+    status.show(comm, flag);
     ctx.home.show_and_return();
 }
 
 #[allow(unused_variables)]
-pub fn pkey_ui(key: &[u8], ctx: &mut Ctx) -> bool {
+pub fn pkey_ui(comm: &mut Comm, key: &[u8], ctx: &mut Ctx) -> bool {
     let mut pk_hex = [0u8; 64];
     hex::encode_to_slice(&key[1..33], &mut pk_hex[0..]).unwrap();
     let m = core::str::from_utf8_mut(&mut pk_hex).unwrap();
@@ -416,17 +425,17 @@ pub fn pkey_ui(key: &[u8], ctx: &mut Ctx) -> bool {
 
     match NbglGenericReview::new()
         .add_content(NbglPageContent::TagValueConfirm(tvc))
-        .show("Reject")
+        .show(comm, "Reject")
     {
         true => {
             let status = NbglStatus::new();
-            status.text("Public Key Confirmed").show(true);
+            status.text("Public Key Confirmed").show(comm, true);
             ctx.home.show_and_return();
             true
         }
         false => {
             let status = NbglStatus::new();
-            status.text("Public Key Rejected").show(false);
+            status.text("Public Key Rejected").show(comm, false);
             ctx.home.show_and_return();
             false
         }
@@ -457,8 +466,9 @@ pub fn main_ui_nbgl(_comm: &mut Comm) -> NbglHomeAndSettings {
 }
 
 #[allow(unused_variables)]
-pub fn blind_signing_enable_ui(ctx: &mut Ctx) {
+pub fn blind_signing_enable_ui(comm: &mut Comm, ctx: &mut Ctx) {
     let choice = NbglChoice::new().show(
+        comm,
         "This transaction cannot be clear-signed",
         "Enable blind-signing in the settings to sign this transaction",
         "Go to settings",
