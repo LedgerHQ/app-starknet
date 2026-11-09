@@ -1,5 +1,5 @@
 use ledger_device_sdk::ecc::{ECPublicKey, SeedDerive, Stark256};
-use ledger_device_sdk::io::{Reply, SyscallError};
+use ledger_device_sdk::io::Reply;
 
 pub mod pedersen;
 pub mod poseidon;
@@ -18,6 +18,7 @@ pub enum CryptoError {
     UnvalidPathPrefix = 0xFF00,
     UnvalidPathLength = 0xFF01,
     Sign = 0xFF02,
+    PubKey = 0xFF03,
 }
 
 impl From<CryptoError> for Reply {
@@ -52,12 +53,12 @@ pub fn sign_hash(ctx: &mut Ctx) -> Result<(), CryptoError> {
 }
 
 /// Helper function that retrieves public key
-pub fn get_pubkey(ctx: &Ctx) -> Result<ECPublicKey<65, 'W'>, SyscallError> {
+pub fn get_pubkey(ctx: &Ctx) -> Result<ECPublicKey<65, 'W'>, CryptoError> {
     let private_key = Stark256::derive_from_path(&ctx.bip32_path);
 
     match private_key.public_key() {
         Ok(public_key) => Ok(public_key),
-        Err(_) => Err(SyscallError::Unspecified),
+        Err(_) => Err(CryptoError::PubKey),
     }
 }
 
