@@ -70,11 +70,11 @@ def decode_diag(data):
     delay = int.from_bytes(data[4:8], "big")
     lines = [f"  requests: {count}, delay_ms: {delay}"]
     entries = data[8:]
-    for i in range(0, len(entries) - 3, 4):
-        origin, seq, ret, status = entries[i : i + 4]
+    for i in range(0, len(entries) - 2, 3):
+        origin, seq, status = entries[i : i + 3]
         lines.append(
             f"  seq {seq:3d}  {ORIGINS.get(origin, f'{origin:02X}'):5s}"
-            f"  os_ux={fmt_status(ret):12s}  last_status={fmt_status(status)}"
+            f"  last_status={fmt_status(status)}"
         )
     return "\n".join(lines)
 
