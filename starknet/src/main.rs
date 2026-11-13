@@ -5,6 +5,7 @@ mod context;
 mod crypto;
 mod display;
 mod erc20;
+mod lockdiag;
 mod settings;
 mod transaction;
 mod types;
@@ -17,7 +18,6 @@ use context::{
     InvokeTransactionV3, RequestType, Transaction,
 };
 use ledger_device_sdk::io;
-use ledger_device_sdk::uxapp;
 use transaction::ParseError;
 #[cfg(feature = "poseidon")]
 use types::FieldElement;
@@ -65,6 +65,10 @@ enum Ins {
     SignDeployAccountV1,
     #[cfg(feature = "poseidon")]
     Poseidon,
+    #[cfg(feature = "lockdiag")]
+    LockDiag {
+        reset: bool,
+    },
 }
 
 impl TryFrom<io::ApduHeader> for Ins {
@@ -85,6 +89,10 @@ impl TryFrom<io::ApduHeader> for Ins {
             (6, _, _) => Ok(Ins::SignDeployAccountV1),
             #[cfg(feature = "poseidon")]
             (7, _, _) => Ok(Ins::Poseidon),
+            #[cfg(feature = "lockdiag")]
+            (0x7F, 0 | 1, 0) => Ok(Ins::LockDiag {
+                reset: header.p1 != 0,
+            }),
             (_, _, _) => Err(io::StatusWords::BadIns),
         }
     }
@@ -351,6 +359,14 @@ fn handle_apdu(cmd: io::Command<'_>, ctx: &mut Ctx) {
                 send_data(comm, Err(io::StatusWords::BadP1P2.into()));
             }
         },
+        #[cfg(feature = "lockdiag")]
+        Ins::LockDiag { reset } => {
+            let out = lockdiag::diag::dump();
+            if *reset {
+                lockdiag::diag::reset();
+            }
+            send_data(comm, Ok(Some(out)));
+        }
         #[cfg(feature = "poseidon")]
         Ins::Poseidon => match p1 {
             0 => {
@@ -458,8 +474,6 @@ fn show_call_step(ctx: &mut Ctx, p2: u8) {
         .as_str(),
         ctx,
     );
-    // Delay lock to prevent the device to pinlock
-    uxapp::UxEvent::DelayLock.request();
 }
 
 /// The last, repeating stage: streams calls or constructor calldata, then
@@ -503,8 +517,7 @@ fn review_and_sign(comm: &mut io::Comm, ctx: &mut Ctx, blind_fallback: bool) {
                 send_data(comm, Err(io::StatusWords::UserCancelled.into()));
                 return;
             }
-            // Delay lock to prevent the device to pinlock
-            uxapp::UxEvent::DelayLock.request();
+            lockdiag::delay_lock(lockdiag::Origin::Blind);
             display::show_hash(comm, ctx, true)
         }
     };
