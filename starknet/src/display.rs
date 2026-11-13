@@ -463,7 +463,11 @@ pub fn main_ui_nbgl(_comm: &mut Comm) -> NbglHomeAndSettings {
             env!("CARGO_PKG_VERSION"),
             env!("CARGO_PKG_AUTHORS"),
         )
-        .settings(settings.get_mut(), &settings_strings)
+        // SAFETY: the home screen is built once, at start-up. The SDK keeps the
+        // storage as a raw pointer and only reaches it from the settings
+        // callbacks; the app reads it (`get_element`) between those callbacks,
+        // never during one, so no two references are in use at once.
+        .nvm_settings(unsafe { settings.get_mut() }, &settings_strings)
 }
 
 #[allow(unused_variables)]
