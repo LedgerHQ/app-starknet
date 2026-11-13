@@ -1,6 +1,6 @@
 [package]
 name = "starknet"
-version = "2.4.4"
+version = "2.4.5"
 edition = "2021"
 authors = ["Ledger"]
 
@@ -8,7 +8,7 @@ authors = ["Ledger"]
 image = "0.25.7"
 
 [dependencies]
-ledger_device_sdk = {version = "1.42.2", features=["sys", "nano_nbgl", "io_new"]}
+ledger_device_sdk = {version = "1.44.0", features=["sys", "nano_nbgl", "io_new"]}
 hex = { version = "0.4", default-features = false, features = ["alloc"]}
 num-bigint = { version = "0.4", default-features = false }
 
