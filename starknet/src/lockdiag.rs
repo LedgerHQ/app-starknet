@@ -4,27 +4,30 @@
 //! `UxEvent::DelayLock` never set `G_ux_params.len`, so the OS could drop the
 //! delay, and it hardcoded 10 s.
 //!
-//! On device, a request only takes effect when `now + delay_ms` is later than
-//! the current auto-lock deadline. With the SDK's 10 s, requests only count in
-//! the last seconds before that deadline, and on Flex (4-5.5 s per APDU of a
-//! long stream) they did not keep up: the device locked mid-stream or on the
-//! blind-signing warning. 60 s kept it awake through the stream in tests,
-//! and leaves the user time to react to the review.
+//! The OS sets the auto-lock deadline to `max(deadline, now + delay_ms)`, and
+//! only updates `now` on the ticker events it receives. While the app
+//! processes an APDU stream back to back, no ticker gets through, so `now`
+//! stays at the time the stream started and requests made mid-stream do not
+//! move the deadline. When the app goes idle again (e.g. on the blind-signing
+//! warning), the next ticker sees the deadline has passed and the device locks.
+//!
+//! So the app asks once, at the first APDU of a signing request, while `now`
+//! is still up to date, for a delay that covers the whole stream (a long
+//! transaction takes about 2 min on Flex, at 4-5.5 s per APDU).
 //!
 //! Feature `lockdiag`: keep the result of each request, readable with INS 0x7F.
 
 use ledger_device_sdk::uxapp::UxEvent;
 
-pub const LOCK_DELAY_MS: u32 = 60_000;
+pub const LOCK_DELAY_MS: u32 = 180_000;
 
 /// Where a delay request comes from, logged with it.
 #[derive(Clone, Copy)]
 #[repr(u8)]
 pub enum Origin {
-    /// A parsing stage (one per APDU after P1=0).
-    Step = 0x01,
-    /// Right before the blind-signing review.
-    Blind = 0x02,
+    /// First APDU (P1=0) of a signing request, once its path is accepted.
+    /// 0x01 and 0x02 were used by earlier builds.
+    Start = 0x03,
 }
 
 /// Pushes back the auto-lock timer.

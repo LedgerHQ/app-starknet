@@ -437,6 +437,9 @@ fn start_tx(
     ctx.reset();
     match crypto::set_derivation_path(data, ctx) {
         Ok(()) => {
+            // Keep the device awake through the APDU stream that follows: the
+            // OS only sees the current time here (see lockdiag).
+            lockdiag::delay_lock(lockdiag::Origin::Start);
             ctx.req_type = req_type;
             ctx.tx = tx;
             send_data(comm, Ok(None));
@@ -517,7 +520,6 @@ fn review_and_sign(comm: &mut io::Comm, ctx: &mut Ctx, blind_fallback: bool) {
                 send_data(comm, Err(io::StatusWords::UserCancelled.into()));
                 return;
             }
-            lockdiag::delay_lock(lockdiag::Origin::Blind);
             display::show_hash(comm, ctx, true)
         }
     };

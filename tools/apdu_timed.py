@@ -26,7 +26,7 @@ SW_LOCKED = 0x5515
 DIAG_RESET = bytes.fromhex("5A7F010000")
 DIAG_DUMP = bytes.fromhex("5A7F000000")
 
-ORIGINS = {0x01: "step", 0x02: "blind"}
+ORIGINS = {0x01: "step", 0x02: "blind", 0x03: "start"}
 UX_STATUS = {
     0x00: "CONTINUE",
     0xAA: "OK",

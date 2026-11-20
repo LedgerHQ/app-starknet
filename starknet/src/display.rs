@@ -396,7 +396,6 @@ pub fn show_hash(comm: &mut Comm, ctx: &mut Ctx, is_tx_hash: bool) -> bool {
 
 pub fn show_step(text: &str, ctx: &mut Ctx) {
     ctx.spinner.show(text);
-    crate::lockdiag::delay_lock(crate::lockdiag::Origin::Step);
 }
 
 #[allow(unused_variables)]
