@@ -71,8 +71,8 @@ fn read_be_u32(input: &mut &[u8]) -> u32 {
 pub fn set_derivation_path(buf: &mut &[u8], ctx: &mut Ctx) -> Result<(), CryptoError> {
     match buf.len() {
         EIP2645_PATH_BYTES_LENGTH => {
-            for i in 0..6 {
-                ctx.bip32_path[i] = read_be_u32(buf);
+            for element in ctx.bip32_path.iter_mut() {
+                *element = read_be_u32(buf);
             }
             match ctx.bip32_path[0] {
                 EIP2645_PATH_PREFIX => Ok(()),

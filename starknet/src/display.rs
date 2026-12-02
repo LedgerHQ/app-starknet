@@ -158,13 +158,13 @@ fn show_tx_invoke_v3(comm: &mut Comm, tx: &InvokeTransactionV3) -> Result<Option
             }
 
             // Load glyph from file with include_gif macro. Creates an NBGL compatible glyph.
-            #[cfg(any(target_os = "nanosplus", target_os = "nanox"))]
+            #[cfg(any(ledger_device = "nanosplus", ledger_device = "nanox"))]
             const APP_ICON: NbglGlyph =
                 NbglGlyph::from_include(include_gif!("starknet_small.gif", NBGL));
-            #[cfg(any(target_os = "stax", target_os = "flex"))]
+            #[cfg(any(ledger_device = "stax", ledger_device = "flex"))]
             const APP_ICON: NbglGlyph =
                 NbglGlyph::from_include(include_gif!("starknet_64x64.gif", NBGL));
-            #[cfg(target_os = "apex_p")]
+            #[cfg(ledger_device = "apex_p")]
             const APP_ICON: NbglGlyph =
                 NbglGlyph::from_include(include_gif!("starknet_48x48.png", NBGL));
 
@@ -222,13 +222,13 @@ fn show_tx_invoke_v1(comm: &mut Comm, tx: &InvokeTransactionV1) -> Result<Option
             ];
 
             // Load glyph from file with include_gif macro. Creates an NBGL compatible glyph.
-            #[cfg(any(target_os = "nanosplus", target_os = "nanox"))]
+            #[cfg(any(ledger_device = "nanosplus", ledger_device = "nanox"))]
             const APP_ICON: NbglGlyph =
                 NbglGlyph::from_include(include_gif!("starknet_small.gif", NBGL));
-            #[cfg(any(target_os = "stax", target_os = "flex"))]
+            #[cfg(any(ledger_device = "stax", ledger_device = "flex"))]
             const APP_ICON: NbglGlyph =
                 NbglGlyph::from_include(include_gif!("starknet_64x64.gif", NBGL));
-            #[cfg(target_os = "apex_p")]
+            #[cfg(ledger_device = "apex_p")]
             const APP_ICON: NbglGlyph =
                 NbglGlyph::from_include(include_gif!("starknet_48x48.png", NBGL));
 
@@ -339,11 +339,11 @@ fn show_deploy_account(
     }
 
     // Load glyph from file with include_gif macro. Creates an NBGL compatible glyph.
-    #[cfg(any(target_os = "nanosplus", target_os = "nanox"))]
+    #[cfg(any(ledger_device = "nanosplus", ledger_device = "nanox"))]
     const APP_ICON: NbglGlyph = NbglGlyph::from_include(include_gif!("starknet_small.gif", NBGL));
-    #[cfg(any(target_os = "stax", target_os = "flex"))]
+    #[cfg(any(ledger_device = "stax", ledger_device = "flex"))]
     const APP_ICON: NbglGlyph = NbglGlyph::from_include(include_gif!("starknet_64x64.gif", NBGL));
-    #[cfg(target_os = "apex_p")]
+    #[cfg(ledger_device = "apex_p")]
     const APP_ICON: NbglGlyph = NbglGlyph::from_include(include_gif!("starknet_48x48.png", NBGL));
 
     let review = NbglReview::new()
@@ -360,9 +360,13 @@ pub fn show_hash(comm: &mut Comm, ctx: &mut Ctx, is_tx_hash: bool) -> bool {
 
     let my_field = [Field {
         name: match is_tx_hash {
-            #[cfg(any(target_os = "stax", target_os = "flex", target_os = "apex_p"))]
+            #[cfg(any(
+                ledger_device = "stax",
+                ledger_device = "flex",
+                ledger_device = "apex_p"
+            ))]
             true => "Transaction Hash",
-            #[cfg(any(target_os = "nanosplus", target_os = "nanox"))]
+            #[cfg(any(ledger_device = "nanosplus", ledger_device = "nanox"))]
             true => "Tx Hash",
             false => "Hash",
         },
@@ -370,11 +374,11 @@ pub fn show_hash(comm: &mut Comm, ctx: &mut Ctx, is_tx_hash: bool) -> bool {
     }];
 
     // Load glyph from file with include_gif macro. Creates an NBGL compatible glyph.
-    #[cfg(any(target_os = "nanosplus", target_os = "nanox"))]
+    #[cfg(any(ledger_device = "nanosplus", ledger_device = "nanox"))]
     const APP_ICON: NbglGlyph = NbglGlyph::from_include(include_gif!("starknet_small.gif", NBGL));
-    #[cfg(any(target_os = "stax", target_os = "flex"))]
+    #[cfg(any(ledger_device = "stax", ledger_device = "flex"))]
     const APP_ICON: NbglGlyph = NbglGlyph::from_include(include_gif!("starknet_64x64.gif", NBGL));
-    #[cfg(target_os = "apex_p")]
+    #[cfg(ledger_device = "apex_p")]
     const APP_ICON: NbglGlyph = NbglGlyph::from_include(include_gif!("starknet_48x48.png", NBGL));
 
     let mut review = NbglReview::new().glyph(&APP_ICON);
@@ -444,11 +448,11 @@ pub fn pkey_ui(comm: &mut Comm, key: &[u8], ctx: &mut Ctx) -> bool {
 
 pub fn main_ui_nbgl(_comm: &mut Comm) -> NbglHomeAndSettings {
     // Load glyph from file with include_gif macro. Creates an NBGL compatible glyph.
-    #[cfg(any(target_os = "nanosplus", target_os = "nanox"))]
+    #[cfg(any(ledger_device = "nanosplus", ledger_device = "nanox"))]
     const APP_ICON: NbglGlyph = NbglGlyph::from_include(include_gif!("home_nano_nbgl.png", NBGL));
-    #[cfg(any(target_os = "stax", target_os = "flex"))]
+    #[cfg(any(ledger_device = "stax", ledger_device = "flex"))]
     const APP_ICON: NbglGlyph = NbglGlyph::from_include(include_gif!("starknet_64x64.gif", NBGL));
-    #[cfg(target_os = "apex_p")]
+    #[cfg(ledger_device = "apex_p")]
     const APP_ICON: NbglGlyph = NbglGlyph::from_include(include_gif!("starknet_48x48.png", NBGL));
 
     let settings_strings = [["Blind signing", "Enable transaction blind signing"]];
