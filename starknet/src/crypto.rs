@@ -1,5 +1,5 @@
 use ledger_device_sdk::ecc::{ECPublicKey, SeedDerive, Stark256};
-use ledger_device_sdk::io::{Reply, SyscallError};
+use ledger_device_sdk::io::Reply;
 
 pub mod pedersen;
 pub mod poseidon;
@@ -18,6 +18,7 @@ pub enum CryptoError {
     UnvalidPathPrefix = 0xFF00,
     UnvalidPathLength = 0xFF01,
     Sign = 0xFF02,
+    PubKey = 0xFF03,
 }
 
 impl From<CryptoError> for Reply {
@@ -52,12 +53,12 @@ pub fn sign_hash(ctx: &mut Ctx) -> Result<(), CryptoError> {
 }
 
 /// Helper function that retrieves public key
-pub fn get_pubkey(ctx: &Ctx) -> Result<ECPublicKey<65, 'W'>, SyscallError> {
+pub fn get_pubkey(ctx: &Ctx) -> Result<ECPublicKey<65, 'W'>, CryptoError> {
     let private_key = Stark256::derive_from_path(&ctx.bip32_path);
 
     match private_key.public_key() {
         Ok(public_key) => Ok(public_key),
-        Err(_) => Err(SyscallError::Unspecified),
+        Err(_) => Err(CryptoError::PubKey),
     }
 }
 
@@ -70,8 +71,8 @@ fn read_be_u32(input: &mut &[u8]) -> u32 {
 pub fn set_derivation_path(buf: &mut &[u8], ctx: &mut Ctx) -> Result<(), CryptoError> {
     match buf.len() {
         EIP2645_PATH_BYTES_LENGTH => {
-            for i in 0..6 {
-                ctx.bip32_path[i] = read_be_u32(buf);
+            for element in ctx.bip32_path.iter_mut() {
+                *element = read_be_u32(buf);
             }
             match ctx.bip32_path[0] {
                 EIP2645_PATH_PREFIX => Ok(()),

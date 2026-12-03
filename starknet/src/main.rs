@@ -5,6 +5,7 @@ mod context;
 mod crypto;
 mod display;
 mod erc20;
+mod lockdiag;
 mod settings;
 mod transaction;
 mod types;
@@ -17,7 +18,6 @@ use context::{
     InvokeTransactionV3, RequestType, Transaction,
 };
 use ledger_device_sdk::io;
-use ledger_device_sdk::uxapp;
 use transaction::ParseError;
 #[cfg(feature = "poseidon")]
 use types::FieldElement;
@@ -26,7 +26,7 @@ use settings::Settings;
 
 ledger_device_sdk::set_panic!(ledger_device_sdk::exiting_panic);
 
-use ledger_device_sdk::nbgl::init_comm;
+ledger_device_sdk::define_comm!(COMM);
 
 const PARSING_STEP_TX_WORDING: &str = "Parsing transaction...";
 
@@ -35,21 +35,18 @@ const PARSING_STEP_CALL_WORDING: &str = "Parsing call ";
 #[no_mangle]
 extern "C" fn sample_main() {
     // Init comm and set the expected CLA byte for the application
-    let mut comm = io::Comm::new().set_expected_cla(0x5A);
+    let comm = io::init_comm(&COMM);
+    comm.set_expected_cla(0x5A);
 
     let mut ctx = Ctx::new();
 
-    // Initialize reference to Comm instance for NBGL
-    // API calls.
-    init_comm(&mut comm);
-
-    ctx.home = display::main_ui_nbgl(&mut comm);
+    ctx.home = display::main_ui_nbgl(comm);
 
     ctx.home.show_and_return();
     loop {
         // Wait for an APDU command
-        let ins: Ins = comm.next_command();
-        handle_apdu(&mut comm, &ins, &mut ctx);
+        let cmd = comm.next_command();
+        handle_apdu(cmd, &mut ctx);
     }
 }
 
@@ -68,6 +65,10 @@ enum Ins {
     SignDeployAccountV1,
     #[cfg(feature = "poseidon")]
     Poseidon,
+    #[cfg(feature = "lockdiag")]
+    LockDiag {
+        reset: bool,
+    },
 }
 
 impl TryFrom<io::ApduHeader> for Ins {
@@ -88,6 +89,10 @@ impl TryFrom<io::ApduHeader> for Ins {
             (6, _, _) => Ok(Ins::SignDeployAccountV1),
             #[cfg(feature = "poseidon")]
             (7, _, _) => Ok(Ins::Poseidon),
+            #[cfg(feature = "lockdiag")]
+            (0x7F, 0 | 1, 0) => Ok(Ins::LockDiag {
+                reset: header.p1 != 0,
+            }),
             (_, _, _) => Err(io::StatusWords::BadIns),
         }
     }
@@ -98,35 +103,31 @@ use ledger_device_sdk::io::Reply;
 const SIG_LENGTH: u8 = 0x41;
 
 fn send_data(comm: &mut io::Comm, data: Result<Option<Vec<u8>>, Reply>) {
-    match data {
-        Ok(data) => {
-            if let Some(data) = data {
-                comm.append(data.as_slice())
-            }
-            comm.reply_ok();
-        }
-        Err(sw) => comm.reply(sw),
-    }
+    let _ = match data {
+        Ok(Some(data)) => comm.send(data.as_slice(), io::StatusWords::Ok),
+        Ok(None) => comm.send(&[], io::StatusWords::Ok),
+        Err(sw) => comm.send(&[], sw),
+    };
 }
 
-fn handle_apdu(comm: &mut io::Comm, ins: &Ins, ctx: &mut Ctx) {
-    if comm.rx == 0 {
-        send_data(comm, Err(io::StatusWords::NothingReceived.into()));
-    }
-
-    let apdu_header = comm.get_apdu_metadata();
-    // Owned, so the handlers below can keep replying through `comm` while
-    // they read the payload.
-    let data_buf = match comm.get_data() {
-        Ok(data) => data.to_vec(),
+fn handle_apdu(cmd: io::Command<'_>, ctx: &mut Ctx) {
+    let ins: Ins = match cmd.decode() {
+        Ok(ins) => ins,
         Err(e) => {
-            send_data(comm, Err(e.into()));
+            send_data(cmd.into_comm(), Err(e));
             return;
         }
     };
-    let mut data: &[u8] = &data_buf;
-    let p1 = apdu_header.p1;
-    let p2 = apdu_header.p2;
+    let ins = &ins;
+
+    // ApduHeader trivially converts via TryFrom (Error = Infallible), so this always succeeds.
+    let header: io::ApduHeader = cmd.decode().unwrap();
+    let p1 = header.p1;
+    let p2 = header.p2;
+
+    let data_owned = cmd.get_data().to_vec();
+    let comm = cmd.into_comm();
+    let mut data: &[u8] = data_owned.as_slice();
 
     let mut rdata: Vec<u8> = Vec::new();
 
@@ -176,7 +177,7 @@ fn handle_apdu(comm: &mut io::Comm, ins: &Ins, ctx: &mut Ctx) {
                         Ok(key) => {
                             let ret = match display {
                                 false => true,
-                                true => display::pkey_ui(key.as_ref(), ctx),
+                                true => display::pkey_ui(comm, key.as_ref(), ctx),
                             };
                             if ret {
                                 rdata.extend_from_slice(key.as_ref());
@@ -207,22 +208,22 @@ fn handle_apdu(comm: &mut io::Comm, ins: &Ins, ctx: &mut Ctx) {
             _ => {
                 let settings: Settings = Default::default();
                 if settings.get_element(0) == 0 {
-                    display::blind_signing_enable_ui(ctx);
+                    display::blind_signing_enable_ui(comm, ctx);
                     send_data(comm, Err(io::StatusWords::UserCancelled.into()));
                 } else {
                     ctx.hash = data.into();
-                    match display::show_hash(ctx, false) {
+                    match display::show_hash(comm, ctx, false) {
                         true => {
                             crypto::sign_hash(ctx).unwrap();
                             rdata.extend_from_slice([0x41].as_slice());
                             rdata.extend_from_slice(ctx.signature.r.as_ref());
                             rdata.extend_from_slice(ctx.signature.s.as_ref());
                             rdata.extend_from_slice([ctx.signature.v].as_slice());
-                            display::show_status(true, false, ctx);
+                            display::show_status(comm, true, false, ctx);
                             send_data(comm, Ok(Some(rdata)));
                         }
                         false => {
-                            display::show_status(false, false, ctx);
+                            display::show_status(comm, false, false, ctx);
                             send_data(comm, Err(io::StatusWords::UserCancelled.into()));
                         }
                     }
@@ -358,56 +359,59 @@ fn handle_apdu(comm: &mut io::Comm, ins: &Ins, ctx: &mut Ctx) {
                 send_data(comm, Err(io::StatusWords::BadP1P2.into()));
             }
         },
-        #[cfg(feature = "poseidon")]
-        Ins::Poseidon => {
-            let data = comm.get_data()?;
-            let p1 = apdu_header.p1;
-
-            match p1 {
-                0 => {
-                    let x = FieldElement::from(&data[0..32]);
-                    let hash = crypto::poseidon::PoseidonStark252::hash_single(&x);
-                    comm.append(hash.value.as_ref());
-                }
-                1 => {
-                    let x = FieldElement::from(&data[0..32]);
-                    let y = FieldElement::from(&data[32..64]);
-                    let hash = crypto::poseidon::PoseidonStark252::hash(&x, &y);
-                    comm.append(hash.value.as_ref());
-                }
-                2 => {
-                    let a = FieldElement::from(data[0]);
-                    let b = FieldElement::from(data[1]);
-                    let c = FieldElement::from(data[2]);
-                    let d = FieldElement::from(data[3]);
-                    let e = FieldElement::from(data[4]);
-                    let f = FieldElement::from(data[5]);
-
-                    let values: [FieldElement; 6] = [a, b, c, d, e, f];
-                    let hash = crypto::poseidon::PoseidonStark252::hash_many(&values);
-                    comm.append(hash.value.as_ref());
-                }
-                3 => {
-                    let a = FieldElement::from(data[0]);
-                    let b = FieldElement::from(data[1]);
-                    let c = FieldElement::from(data[2]);
-                    let d = FieldElement::from(data[3]);
-                    let e = FieldElement::from(data[4]);
-                    let f = FieldElement::from(data[5]);
-                    let mut hasher = crypto::poseidon::PoseidonHasher::default();
-                    hasher.update(a);
-                    hasher.update(b);
-                    hasher.update(c);
-                    hasher.update(d);
-                    hasher.update(e);
-                    hasher.update(f);
-                    comm.append(hasher.finalize().value.as_ref());
-                }
-                _ => {
-                    return Err(io::StatusWords::BadP1P2.into());
-                }
+        #[cfg(feature = "lockdiag")]
+        Ins::LockDiag { reset } => {
+            let out = lockdiag::diag::dump();
+            if *reset {
+                lockdiag::diag::reset();
             }
+            send_data(comm, Ok(Some(out)));
         }
+        #[cfg(feature = "poseidon")]
+        Ins::Poseidon => match p1 {
+            0 => {
+                let x = FieldElement::from(&data[0..32]);
+                let hash = crypto::poseidon::PoseidonStark252::hash_single(&x);
+                comm.append(hash.value.as_ref());
+            }
+            1 => {
+                let x = FieldElement::from(&data[0..32]);
+                let y = FieldElement::from(&data[32..64]);
+                let hash = crypto::poseidon::PoseidonStark252::hash(&x, &y);
+                comm.append(hash.value.as_ref());
+            }
+            2 => {
+                let a = FieldElement::from(data[0]);
+                let b = FieldElement::from(data[1]);
+                let c = FieldElement::from(data[2]);
+                let d = FieldElement::from(data[3]);
+                let e = FieldElement::from(data[4]);
+                let f = FieldElement::from(data[5]);
+
+                let values: [FieldElement; 6] = [a, b, c, d, e, f];
+                let hash = crypto::poseidon::PoseidonStark252::hash_many(&values);
+                comm.append(hash.value.as_ref());
+            }
+            3 => {
+                let a = FieldElement::from(data[0]);
+                let b = FieldElement::from(data[1]);
+                let c = FieldElement::from(data[2]);
+                let d = FieldElement::from(data[3]);
+                let e = FieldElement::from(data[4]);
+                let f = FieldElement::from(data[5]);
+                let mut hasher = crypto::poseidon::PoseidonHasher::default();
+                hasher.update(a);
+                hasher.update(b);
+                hasher.update(c);
+                hasher.update(d);
+                hasher.update(e);
+                hasher.update(f);
+                comm.append(hasher.finalize().value.as_ref());
+            }
+            _ => {
+                return Err(io::StatusWords::BadP1P2.into());
+            }
+        },
     }
 }
 
@@ -433,6 +437,9 @@ fn start_tx(
     ctx.reset();
     match crypto::set_derivation_path(data, ctx) {
         Ok(()) => {
+            // Keep the device awake through the APDU stream that follows: the
+            // OS only sees the current time here (see lockdiag).
+            lockdiag::delay_lock(lockdiag::Origin::Start);
             ctx.req_type = req_type;
             ctx.tx = tx;
             send_data(comm, Ok(None));
@@ -470,8 +477,6 @@ fn show_call_step(ctx: &mut Ctx, p2: u8) {
         .as_str(),
         ctx,
     );
-    // Delay lock to prevent the device to pinlock
-    uxapp::UxEvent::DelayLock.request();
 }
 
 /// The last, repeating stage: streams calls or constructor calldata, then
@@ -495,11 +500,11 @@ fn add_calldata(comm: &mut io::Comm, ctx: &mut Ctx, data: &[u8], p2: u8, blind_f
 }
 
 fn review_and_sign(comm: &mut io::Comm, ctx: &mut Ctx, blind_fallback: bool) {
-    let approved = match display::show_tx(ctx) {
+    let approved = match display::show_tx(comm, ctx) {
         // The app understood the transaction and knows it is not signable.
         // Refuse it outright rather than offering it for blind signing.
         Err(e) => {
-            display::show_status(false, true, ctx);
+            display::show_status(comm, false, true, ctx);
             send_data(comm, Err(Reply(e as u16)));
             return;
         }
@@ -511,18 +516,16 @@ fn review_and_sign(comm: &mut io::Comm, ctx: &mut Ctx, blind_fallback: bool) {
         Ok(None) => {
             let settings: Settings = Default::default();
             if settings.get_element(0) == 0 {
-                display::blind_signing_enable_ui(ctx);
+                display::blind_signing_enable_ui(comm, ctx);
                 send_data(comm, Err(io::StatusWords::UserCancelled.into()));
                 return;
             }
-            // Delay lock to prevent the device to pinlock
-            uxapp::UxEvent::DelayLock.request();
-            display::show_hash(ctx, true)
+            display::show_hash(comm, ctx, true)
         }
     };
 
     if !approved {
-        display::show_status(false, true, ctx);
+        display::show_status(comm, false, true, ctx);
         send_data(comm, Err(io::StatusWords::UserCancelled.into()));
         return;
     }
@@ -533,6 +536,6 @@ fn review_and_sign(comm: &mut io::Comm, ctx: &mut Ctx, blind_fallback: bool) {
     rdata.extend_from_slice(ctx.signature.r.as_ref());
     rdata.extend_from_slice(ctx.signature.s.as_ref());
     rdata.extend_from_slice([ctx.signature.v].as_slice());
-    display::show_status(true, true, ctx);
+    display::show_status(comm, true, true, ctx);
     send_data(comm, Ok(Some(rdata)));
 }

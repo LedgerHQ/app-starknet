@@ -1,6 +1,6 @@
 [package]
 name = "starknet"
-version = "2.4.3"
+version = "2.4.6"
 edition = "2021"
 authors = ["Ledger"]
 
@@ -8,7 +8,7 @@ authors = ["Ledger"]
 image = "0.25.7"
 
 [dependencies]
-ledger_device_sdk = {version = "1.37.0", features=["sys", "nano_nbgl"]}
+ledger_device_sdk = {version = "1.47.1", features=["sys", "nano_nbgl", "io_new"]}
 hex = { version = "0.4", default-features = false, features = ["alloc"]}
 num-bigint = { version = "0.4", default-features = false }
 
@@ -17,12 +17,15 @@ default = ["signhash"]
 debug = ["signhash", "ledger_device_sdk/debug"]
 poseidon = []
 signhash = []
+# Diagnostics for auto-lock during long APDU streams (INS 0x7F).
+lockdiag = []
 
 [package.metadata.ledger]
 curve = ["secp256k1"]
 path = ["2645'"]
 name = "Starknet"
 flags = "0"
+builtin_target = true
 
 [package.metadata.ledger.nanox]
 icon = "starknet_small.gif"
@@ -40,7 +43,7 @@ icon = "starknet_40x40.gif"
 icon = "starknet_32x32.png"
 
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("apex_p", "stax", "flex", "nanox", "nanosplus"))'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(ledger_device, values("apex_p", "stax", "flex", "nanox", "nanosplus"))'] }
 
 [profile.dev]
 panic = "abort"
